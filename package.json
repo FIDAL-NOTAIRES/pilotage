@@ -1,0 +1,8 @@
+{
+  "name": "pilotage",
+  "private": true,
+  "description": "PILOTAGE — tableau de pilotage du déploiement de l'IA et des outils (FIDAL Notaires)",
+  "dependencies": {
+    "@neondatabase/serverless": "^0.10.4"
+  }
+}
