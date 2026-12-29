@@ -1,0 +1,4 @@
+{
+  "regions": ["cdg1"],
+  "functions": { "api/pilotage.js": { "maxDuration": 15 } }
+}
