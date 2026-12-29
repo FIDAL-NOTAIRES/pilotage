@@ -826,8 +826,9 @@ appliquer(); enTete(); dessiner();
    Même écran que les autres outils : initiales, mot de passe, puis code du téléphone sauf sur un poste déjà reconnu.
    Différence avec SUIVI : la page ne parle pas à CARNET elle-même. Elle s'adresse au serveur de PILOTAGE, qui interroge
    CARNET et ne répond qu'à l'administrateur général : le voile protège l'écran, et le serveur protège les données.
-   La connexion unique par PLATEFORME (« ?retour= ») n'est pas branchée : il faudra d'abord inscrire l'adresse de
-   PILOTAGE dans PLATEFORME. Un jeton transmis par « #acces=… » est déjà accepté. */
+   Connexion unique (29/12/2026, second lot), comme dans SUIVI : sans connexion valable, la page passe une fois par
+   PLATEFORME (« ?retour= »), qui la renvoie ici déjà connectée (« #acces=… ») ; si l'on revient sans connexion,
+   l'écran de connexion de PILOTAGE prend le relais. L'adresse de PILOTAGE est inscrite dans PLATEFORME (RETOURS_AUTORISES). */
 const ACCES = { CLE: "pilotage.acces", POSTE: "pilotage.poste", PLATEFORME: "https://phare-ashy.vercel.app/" };
 function accesEchap(t){ return String(t == null ? "" : t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
 function accesLire(){ try{ return JSON.parse(localStorage.getItem(ACCES.CLE) || "null"); }catch(e){ return null; } }
@@ -843,6 +844,13 @@ async function accesServeur(methode, corps, jeton){
   if(!r.ok){ const x = new Error(d.erreur || ("Erreur " + r.status)); x.code = r.status; x.donnees = d; if(r.status >= 500) x.muet = true; throw x; }
   return d;
 }
+function accesAdresseRetour(){ return ACCES.PLATEFORME + "?retour=" + encodeURIComponent(location.origin + location.pathname + location.search); }
+function accesParPlateforme(){
+  /* une seule tentative par onglet, pour ne jamais tourner en rond */
+  try{ if(sessionStorage.getItem(ACCES.CLE + ".sso")) return false; sessionStorage.setItem(ACCES.CLE + ".sso", "1"); }catch(e){ return false; }
+  location.replace(accesAdresseRetour());
+  return true;
+}
 function accesCarte(html){ const v = document.getElementById("acces-voile"); v.hidden = false; document.getElementById("acces-carte").innerHTML = "<h2>PILOTAGE</h2>" + html; }
 function accesFerme(e){
   const f = (e && e.donnees && e.donnees.ferme) || {};
@@ -857,7 +865,7 @@ function accesEcranConnexion(message, garde){
     + '<form id="acces-form"><label for="acces-id">Identifiant (initiales)</label><input id="acces-id" autocomplete="username" autocapitalize="none" spellcheck="false">'
     + '<label for="acces-mdp">Mot de passe</label><input id="acces-mdp" type="password" autocomplete="current-password">'
     + (code ? '<label for="acces-code">Code du téléphone</label><input id="acces-code" inputmode="numeric" autocomplete="one-time-code">' : "")
-    + '<div class="acces-actions"><button type="submit">Se connecter</button></div></form>');
+    + '<div class="acces-actions"><button type="submit">Se connecter</button><a href="' + accesAdresseRetour() + '">Se connecter par PLATEFORME</a></div></form>');
   const f = document.getElementById("acces-form"), ci = document.getElementById("acces-id"), cm = document.getElementById("acces-mdp"), cc = document.getElementById("acces-code");
   if(garde){ ci.value = garde.id || ""; cm.value = garde.mdp || ""; }
   f.addEventListener("submit", async (ev) => {
@@ -893,10 +901,11 @@ async function accesVerifier(){
     if(jeton) accesGarder({jeton, le: Date.now(), personne: null}); }
   const garde = accesLire();
   if(!jeton && garde && garde.jeton) jeton = garde.jeton;
-  if(!jeton){ accesEcranConnexion(); return; }
+  if(!jeton){ if(!accesParPlateforme()) accesEcranConnexion(); return; }
   try{
     const d = await accesServeur("GET", {action: "etat"}, jeton);
     accesGarder({jeton, le: Date.now(), personne: d.personne || null});
+    try{ sessionStorage.removeItem(ACCES.CLE + ".sso"); }catch(e){}
     document.getElementById("acces-voile").hidden = true; window.ACCES_OUVERT = true;
     if(window.PILOTAGE_DEPART) window.PILOTAGE_DEPART(d);
   }catch(e){
@@ -908,6 +917,7 @@ async function accesVerifier(){
     if(e.code === 423 && e.donnees && e.donnees.ferme){ accesGarder(null); accesFerme(e); return; }
     if(e.code === 403){ accesRefus(e.message); return; }
     accesGarder(null);
+    if(e.code === 401 && accesParPlateforme()) return;
     accesEcranConnexion(e.code === 401 ? (e.message || "Connexion expirée, reconnectez-vous.") : e.message);
   }
 }
